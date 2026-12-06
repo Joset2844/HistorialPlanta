@@ -168,6 +168,25 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 5px;bord
 .img-dual{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;height:100%;padding:8px}
 @media(max-width:640px){.img-dual{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
 .img-dual img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:#000;border-radius:8px}
+.modal-bg{z-index:40}
+.tab-k{font-size:10.5px;opacity:.62;margin-left:3px;font-weight:500}
+.drawer-bg{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.48);display:flex;justify-content:flex-end}
+.drawer{width:100%;max-width:540px;height:100%;background:var(--card);border-left:1px solid var(--bd);display:flex;flex-direction:column;box-shadow:-8px 0 30px rgba(0,0,0,.28)}
+.drawer-hd{padding:12px 14px;border-bottom:1px solid var(--bd);display:flex;flex-direction:column;gap:8px;background:var(--card)}
+.drawer-top{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.drawer-top h2{margin:0;font-size:16px;line-height:1.25}
+.drawer-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.drawer-acts button{padding:5px 9px;font-size:12px;border-radius:8px}
+.drawer-tabs{display:flex;gap:4px;padding:8px 14px;border-bottom:1px solid var(--bd);background:var(--bg)}
+.drawer-tabs button{flex:1;padding:6px 8px;font-size:12px;border-radius:8px}
+.drawer-bd{flex:1;overflow-y:auto;padding:12px 14px calc(28px + env(safe-area-inset-bottom,0))}
+.drw-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:6px;margin-bottom:12px}
+.drw-kpi{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:8px}
+.drw-kpi b{display:block;font-size:15px;font-variant-numeric:tabular-nums}
+.drw-kpi span{font-size:11px;color:var(--muted)}
+.drw-sec{margin-bottom:14px}
+.drw-sec h3{margin:0 0 8px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.drw-item{border:1px solid var(--bd);border-radius:10px;padding:9px 10px;margin-bottom:8px;background:var(--bg);font-size:12.5px}
 </style>
 </head>
 <body>
@@ -188,7 +207,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 5px;bord
 <div class="bar" id="chips"><button data-r="7">7 d</button><button data-r="30" class="on">30 d</button><button data-r="90">90 d</button><button data-r="0">Todo</button>
 <div class="ac-wrap"><input type="search" id="q" list="maqs" autocomplete="off" placeholder="Máquina, OP, producto, técnico, falla…"><div id="acQ" class="ac-list hidden"></div></div><datalist id="maqs"></datalist>
 <button id="csv">⬇ CSV</button><button id="pdf" title="Imprimir o guardar como PDF la pestaña actual">🖨 PDF</button><button id="xlop" title="Generar reporte Excel (.xlsx) consolidado por varias OPs, máquinas o descripción">⬇ Excel consolidado</button></div>
-<div class="tabs" id="tabs"><button data-t="res" class="on">Resumen</button><button data-t="rel">Relevo</button><button data-t="tur">Turnos</button><button data-t="ops">Exp. OP</button><button data-t="int">Interv.</button><button data-t="fot">Fotos</button></div>
+<div class="tabs" id="tabs"><button data-t="res" class="on" title="Atajo: tecla 1">Resumen<span class="tab-k kbd-hide">1</span></button><button data-t="rel" title="Atajo: tecla 2">Relevo<span class="tab-k kbd-hide">2</span></button><button data-t="tur" title="Atajo: tecla 3">Turnos<span class="tab-k kbd-hide">3</span></button><button data-t="ops" title="Atajo: tecla 4">Exp. OP<span class="tab-k kbd-hide">4</span></button><button data-t="int" title="Atajo: tecla 5">Interv.<span class="tab-k kbd-hide">5</span></button><button data-t="fot" title="Atajo: tecla 6">Fotos<span class="tab-k kbd-hide">6</span></button></div>
 <div id="sts" class="m" style="margin-bottom:8px"></div>
 <div id="view"></div>
 </div>
@@ -261,6 +280,20 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 5px;bord
   </div>
 </div>
 
+<div id="drawerBg" class="drawer-bg hidden">
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="drwTitle">
+    <div class="drawer-hd">
+      <div class="drawer-top">
+        <div><h2 id="drwTitle">Ficha</h2><div id="drwSub" class="m"></div></div>
+        <button type="button" id="drwClose" aria-label="Cerrar panel">✕</button>
+      </div>
+      <div class="drawer-acts" id="drwActs"></div>
+    </div>
+    <div class="drawer-tabs" id="drwTabs"></div>
+    <div class="drawer-bd" id="drwBody"></div>
+  </aside>
+</div>
+
 <button type="button" id="topBtn" class="p hidden" title="Volver arriba">↑ Subir</button>
 <div id="printArea"></div>
 
@@ -326,7 +359,11 @@ PM,65,PT,
 PYOUTIAN,108,PT,P
 TBRS,52,PP,P
 TBRS ETERNA,112,PP,P`;
-let ses=null,turnos=[],ints=[],tab='res',sk='p',sd=-1,skOp='p',sdOp=-1,skPr='p',sdPr=-1,lim=80,ok={t:true,i:true},MAQ_TIPO={},catEstado='',imgState={list:[],idx:0,cap:'',zoom:1,tx:0,ty:0,dual:false},calOpen=true,calMonth='',calSel='',openIntId=null,acData={all:[],ops:[],maqs:[],desc:[]},perMode='days',tabOpt={turObs:false,turExpand:false,opsSort:'recent',opsObs:false,intFotos:false,intExpand:false,fotSize:'compact',fotMaq:''},cmdState={items:[],idx:0};
+let ses=null,turnos=[],ints=[],tab='res',sk='p',sd=-1,skOp='p',sdOp=-1,skPr='p',sdPr=-1,lim=80,ok={t:true,i:true},MAQ_TIPO={},catEstado='',imgState={list:[],idx:0,cap:'',zoom:1,tx:0,ty:0,dual:false},calOpen=true,calMonth='',calSel='',openIntId=null,acData={all:[],ops:[],maqs:[],desc:[]},perMode='days',tabOpt={turObs:false,turExpand:false,opsSort:'recent',opsObs:false,intFotos:false,intExpand:false,fotSize:'compact',fotMaq:''},cmdState={items:[],idx:0},drwState={stack:[],tab:'all',fotos:[]};
+const TAB_KEYS=['res','rel','tur','ops','int','fot'];
+function maqClk(m){const s=String(m||'').trim();return s&&s!=='(sin máquina)'&&s!=='(sin máq.)'?`<span class="clk" data-drw-maq="${esc(s)}" title="Abrir ficha de ${esc(s)}">${esc(s)}</span>`:esc(s||'—')}
+function tecClk(t){const s=String(t||'').trim();return s&&s!=='—'?`<span class="clk" data-drw-tec="${esc(s)}" title="Abrir ficha de ${esc(s)}">${esc(s)}</span>`:'—'}
+function maqsClkList(list){const arr=[...list].filter(Boolean);return arr.length?arr.map(maqClk).join(', '):'—'}
 function normMaq(s){return String(s||'').trim().toUpperCase()}
 function parseCatalogoCsv(txt){
   const map={};
@@ -431,9 +468,12 @@ function calc(){
   const I=ints.filter(e=>(!tf||e.ft.t===tf)&&(!terms.length||matchTerms([e.maquina,e.tecnico,e.falla,e.descripcion,e.repuestos].join(' '),terms)));
   return{T,I};
 }
-function bars(items){ // items: [label,value,text]
+function bars(items,clkAttr){ // items: [label,value,text]
   const mx=Math.max(1,...items.map(x=>x[1]));
-  return items.map(x=>`<div class="row"><span class="l" title="${esc(x[0])}">${esc(x[0])}</span><span class="b"><i style="width:${x[1]/mx*100}%"></i></span><span class="v">${x[2]}</span></div>`).join('')||'<div class="m">Sin datos</div>';
+  return items.map(x=>{
+    const lbl=clkAttr&&x[0]&&x[0]!=='—'?`<span class="l clk" ${clkAttr}="${esc(x[0])}" title="${esc(x[0])}">${esc(x[0])}</span>`:`<span class="l" title="${esc(x[0])}">${esc(x[0])}</span>`;
+    return `<div class="row">${lbl}<span class="b"><i style="width:${x[1]/mx*100}%"></i></span><span class="v">${x[2]}</span></div>`;
+  }).join('')||'<div class="m">Sin datos</div>';
 }
 function maquinas(T,I){
   const M={};const g=n=>{const k=String(n||'').trim().toUpperCase()||'(SIN MÁQUINA)';return M[k]||(M[k]={n:String(n||'').trim()||'(sin máquina)',p:0,m:0,i:0})};
@@ -495,20 +535,20 @@ function vResumen(T,I){
   const dias={};T.forEach(r=>{(dias[r.fecha]=dias[r.fecha]||{p:0,i:0}).p+=r.tot});I.forEach(e=>{(dias[e.ft.f]=dias[e.ft.f]||{p:0,i:0}).i++});
   h+=`<div class="card"><h3>Por día</h3>${bars(Object.entries(dias).sort((a,b)=>b[0].localeCompare(a[0])).slice(0,45).map(x=>[fc(x[0]),x[1].p,nf(x[1].p)+' u · '+x[1].i+' int.']))}</div>`;
   const te={};I.forEach(e=>{const k=(e.tecnico||'—').trim()||'—';te[k]=(te[k]||0)+1});
-  h+=`<div class="card"><h3>Intervenciones por técnico</h3>${bars(Object.entries(te).sort((a,b)=>b[1]-a[1]).slice(0,15).map(x=>[x[0],x[1],x[1]]))}</div>`;
+  h+=`<div class="card"><h3>Intervenciones por técnico (toca técnico para abrir ficha)</h3>${bars(Object.entries(te).sort((a,b)=>b[1]-a[1]).slice(0,15).map(x=>[x[0],x[1],x[1]]),'data-drw-tec')}</div>`;
   M.forEach(m=>m.pm=m.p+m.m>0?m.m/(m.p+m.m):0);
   sortBy(M,{n:'n',p:'p',m:'m',pm:'pm',i:'i'}[sk],sd);
   const th=(tbl,curK,curD,k,l,c)=>`<th data-tbl="${tbl}" data-k="${k}" class="${c||''}">${l}${curK===k?(curD<0?' ▼':' ▲'):''}</th>`;
-  h+=`<div class="card"><h3>Por máquina (toca título para ordenar · toca nombre para filtrar)</h3><div class="sc"><table><thead><tr>${th('mq',sk,sd,'n','Máquina')}${th('mq',sk,sd,'p','Prod.','n')}${th('mq',sk,sd,'m','Merma','n')}${th('mq',sk,sd,'pm','% merma','n')}${th('mq',sk,sd,'i','Interv.','n')}</tr></thead><tbody>`
-   +M.map(m=>`<tr><td><span class="clk" data-flt="${esc(m.n==='(sin máquina)'?'':m.n)}">${esc(m.n)}</span></td><td class="n">${nf(m.p)}</td><td class="n">${nf(m.m)}</td><td class="n">${pct(m.m,m.p)}</td><td class="n">${m.i||''}</td></tr>`).join('')+'</tbody></table></div></div>';
+  h+=`<div class="card"><h3>Por máquina (toca título para ordenar · toca máquina para abrir ficha)</h3><div class="sc"><table><thead><tr>${th('mq',sk,sd,'n','Máquina')}${th('mq',sk,sd,'p','Prod.','n')}${th('mq',sk,sd,'m','Merma','n')}${th('mq',sk,sd,'pm','% merma','n')}${th('mq',sk,sd,'i','Interv.','n')}</tr></thead><tbody>`
+   +M.map(m=>`<tr><td>${maqClk(m.n)}</td><td class="n">${nf(m.p)}</td><td class="n">${nf(m.m)}</td><td class="n">${pct(m.m,m.p)}</td><td class="n">${m.i||''}</td></tr>`).join('')+'</tbody></table></div></div>';
 
   const ops=sortBy(opsResumen(T),{n:'n',prod:'prod',p:'p',m:'m',pm:'pm'}[skOp],sdOp);
-  h+=`<div class="card"><h3>Por OP (${ops.length} · toca nombre para filtrar)</h3><div class="sc sc-lim"><table><thead><tr>${th('op',skOp,sdOp,'n','OP')}${th('op',skOp,sdOp,'prod','Producto(s)')}<th>Máquina(s)</th>${th('op',skOp,sdOp,'p','Prod.','n')}${th('op',skOp,sdOp,'m','Merma','n')}${th('op',skOp,sdOp,'pm','% merma','n')}</tr></thead><tbody>`
-   +(ops.length?ops.map(o=>`<tr><td><span class="clk" data-flt="${esc(o.n==='(sin OP)'?'':o.n)}">${esc(o.n)}</span></td><td>${esc(o.prod)}</td><td>${esc(o.maq)}</td><td class="n">${nf(o.p)}</td><td class="n">${nf(o.m)}</td><td class="n">${pct(o.m,o.p)}</td></tr>`).join(''):'<tr><td colspan="6" class="m">Sin OPs en el rango</td></tr>')+'</tbody></table></div></div>';
+  h+=`<div class="card"><h3>Por OP (${ops.length} · toca OP para filtrar · máquina para ficha)</h3><div class="sc sc-lim"><table><thead><tr>${th('op',skOp,sdOp,'n','OP')}${th('op',skOp,sdOp,'prod','Producto(s)')}<th>Máquina(s)</th>${th('op',skOp,sdOp,'p','Prod.','n')}${th('op',skOp,sdOp,'m','Merma','n')}${th('op',skOp,sdOp,'pm','% merma','n')}</tr></thead><tbody>`
+   +(ops.length?ops.map(o=>`<tr><td><span class="clk" data-flt="${esc(o.n==='(sin OP)'?'':o.n)}">${esc(o.n)}</span></td><td>${esc(o.prod)}</td><td>${maqsClkList(o.maqs)}</td><td class="n">${nf(o.p)}</td><td class="n">${nf(o.m)}</td><td class="n">${pct(o.m,o.p)}</td></tr>`).join(''):'<tr><td colspan="6" class="m">Sin OPs en el rango</td></tr>')+'</tbody></table></div></div>';
 
   const prods=sortBy(prodsResumen(T),{n:'n',p:'p',m:'m',pm:'pm'}[skPr],sdPr);
-  h+=`<div class="card"><h3>Por producto (${prods.length} · toca nombre para filtrar)</h3><div class="sc sc-lim"><table><thead><tr>${th('pr',skPr,sdPr,'n','Producto')}<th>OPs</th><th>Máquina(s)</th>${th('pr',skPr,sdPr,'p','Prod.','n')}${th('pr',skPr,sdPr,'m','Merma','n')}${th('pr',skPr,sdPr,'pm','% merma','n')}</tr></thead><tbody>`
-   +(prods.length?prods.map(p=>`<tr><td><span class="clk" data-flt="${esc(p.n==='(sin producto)'?'':p.n)}">${esc(p.n)}</span></td><td>${esc(p.op)}</td><td>${esc(p.maq)}</td><td class="n">${nf(p.p)}</td><td class="n">${nf(p.m)}</td><td class="n">${pct(p.m,p.p)}</td></tr>`).join(''):'<tr><td colspan="6" class="m">Sin productos en el rango</td></tr>')+'</tbody></table></div></div>';
+  h+=`<div class="card"><h3>Por producto (${prods.length} · toca producto para filtrar · máquina para ficha)</h3><div class="sc sc-lim"><table><thead><tr>${th('pr',skPr,sdPr,'n','Producto')}<th>OPs</th><th>Máquina(s)</th>${th('pr',skPr,sdPr,'p','Prod.','n')}${th('pr',skPr,sdPr,'m','Merma','n')}${th('pr',skPr,sdPr,'pm','% merma','n')}</tr></thead><tbody>`
+   +(prods.length?prods.map(p=>`<tr><td><span class="clk" data-flt="${esc(p.n==='(sin producto)'?'':p.n)}">${esc(p.n)}</span></td><td>${esc(p.op)}</td><td>${maqsClkList(p.maqs)}</td><td class="n">${nf(p.p)}</td><td class="n">${nf(p.m)}</td><td class="n">${pct(p.m,p.p)}</td></tr>`).join(''):'<tr><td colspan="6" class="m">Sin productos en el rango</td></tr>')+'</tbody></table></div></div>';
   return h;
 }
 function turnoCardHtml(r,I){
@@ -519,9 +559,9 @@ function turnoCardHtml(r,I){
   const relI=(I||[]).filter(e=>e.ft.f===r.fecha&&e.ft.t===rt);
   return `<details class="card"${tabOpt.turExpand?' open':''}><summary><div class="top"><b>${rt==='NOCHE'?'🌙 Noche':'☀️ Día'} · ${fc(r.fecha)}</b><span>${nf(r.tot)} u · merma ${nf(r.mer)}</span></div><div class="m">${r.fl.length} filas · ${esc((r.created_by_email||'').split('@')[0]||'—')}</div><div class="tur-maqs" title="${esc(maqs.join(', '))}">${esc(maqPrev)}</div>${obsCnt?`<span class="tag">📝 ${obsCnt} obs.</span>`:''}${relI.length?`<span class="tag">🔧 ${relI.length} interv.</span>`:''}</summary>
   <div class="bd sc"><table><thead><tr><th>Máquina</th><th>OP</th><th>Producto</th><th class="n">Total</th><th class="n">Merma</th><th>Obs.</th></tr></thead><tbody>`
-  +r.fl.map(f=>`<tr><td>${esc(f.maquina)}</td><td>${esc(f.op||'—')}</td><td>${esc(f.producto||'—')}</td><td class="n">${nf(f.total)}</td><td class="n">${nf(f.merma)}</td><td>${esc(f.observaciones||'')}</td></tr>`).join('')
+  +r.fl.map(f=>`<tr><td>${maqClk(f.maquina)}</td><td>${esc(f.op||'—')}</td><td>${esc(f.producto||'—')}</td><td class="n">${nf(f.total)}</td><td class="n">${nf(f.merma)}</td><td>${esc(f.observaciones||'')}</td></tr>`).join('')
   +'</tbody></table>'
-  +(relI.length?`<h4>Intervenciones del turno (${relI.length})</h4>`+relI.map(e=>`<div style="border-top:1px solid var(--bd);padding:5px 0;font-size:12.5px"><b>${esc(e.maquina||'(sin máquina)')}</b> <span class="m">· ${fdt(e.fecha)} · ${esc(e.tecnico||'—')}</span> · ${esc(e.falla||e.descripcion||'—')}${e.id?` <span class="clk" data-jump-int="${esc(e.id)}">Ver ficha</span>`:''}</div>`).join(''):'')
+  +(relI.length?`<h4>Intervenciones del turno (${relI.length})</h4>`+relI.map(e=>`<div style="border-top:1px solid var(--bd);padding:5px 0;font-size:12.5px"><b>${maqClk(e.maquina||'(sin máquina)')}</b> <span class="m">· ${fdt(e.fecha)} · ${tecClk(e.tecnico)}</span> · ${esc(e.falla||e.descripcion||'—')}${e.id?` <span class="clk" data-jump-int="${esc(e.id)}">Ver ficha</span>`:''}</div>`).join(''):'')
   +'</div></details>';
 }
 function vTurnos(T,I){
@@ -570,8 +610,8 @@ function vInts(I){
     const fs=fotosDe(e);
     const fotosHtml=fs.length?`<h4>Fotos (${fs.length})</h4><div class="foto-grid">${fs.map((u,fi)=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto intervención" data-ii="${origIdx}" data-fi="${fi}" onerror="this.style.display='none'">`).join('')}</div>`:'';
     const isOpen=tabOpt.intExpand||(e.id&&openIntId===e.id);
-    h+=`<details class="card"${isOpen?' open':''} id="${e.id?'int-'+esc(e.id):''}"><summary><div class="top"><b>${esc(e.maquina||'(sin máquina)')}</b><span>${fdt(e.fecha)}</span></div>
-  <div class="m">${esc(e.tecnico||'—')} · turno ${e.ft.t==='NOCHE'?'noche':'día'} del ${fc(e.ft.f)}</div>${acciones(e).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}${fs.length?`<span class="tag">📷 ${fs.length}</span>`:''}</summary>
+    h+=`<details class="card"${isOpen?' open':''} id="${e.id?'int-'+esc(e.id):''}"><summary><div class="top"><b>${maqClk(e.maquina||'(sin máquina)')}</b><span>${fdt(e.fecha)}</span></div>
+  <div class="m">${tecClk(e.tecnico)} · turno ${e.ft.t==='NOCHE'?'noche':'día'} del ${fc(e.ft.f)}</div>${acciones(e).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}${fs.length?`<span class="tag">📷 ${fs.length}</span>`:''}</summary>
   <div class="bd"><h4>Falla</h4>${esc(e.falla)||'—'}<h4>Descripción</h4>${esc(e.descripcion)||'—'}<h4>Repuestos</h4>${esc(e.repuestos)||'—'}${fotosHtml}</div></details>`;
   });
   return h+more(list.length);
@@ -579,12 +619,12 @@ function vInts(I){
 function shiftCardHtml(r,I,label){
   const rt=tipo(r.tipo),obs=r.fl.filter(f=>String(f.observaciones||'').trim());
   const relI=I.filter(e=>e.ft.f===r.fecha&&e.ft.t===rt);
-  const obsH=obs.length?`<div class="rel-obs"><b>Novedades / Observaciones (${obs.length}):</b><ul>${obs.map(f=>`<li><b>${esc(f.maquina)}</b>${f.op?' (OP '+esc(f.op)+')':''}: ${esc(f.observaciones)}</li>`).join('')}</ul></div>`:'<div class="m" style="margin:6px 0">Sin observaciones escritas en este turno.</div>';
+  const obsH=obs.length?`<div class="rel-obs"><b>Novedades / Observaciones (${obs.length}):</b><ul>${obs.map(f=>`<li><b>${maqClk(f.maquina)}</b>${f.op?' (OP '+esc(f.op)+')':''}: ${esc(f.observaciones)}</li>`).join('')}</ul></div>`:'<div class="m" style="margin:6px 0">Sin observaciones escritas en este turno.</div>';
   const intH=relI.length?`<div style="margin:8px 0"><h4>Intervenciones del turno (${relI.length})</h4>${relI.map(e=>{
     const fs=fotosDe(e);
-    return `<div style="border-top:1px solid var(--bd);padding:6px 0"><b>${esc(e.maquina||'(sin máquina)')}</b> <span class="m">· ${fdt(e.fecha)} · ${esc(e.tecnico||'—')}</span>${acciones(e).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}<div><b>Falla:</b> ${esc(e.falla||'—')} · <b>Desc:</b> ${esc(e.descripcion||'—')}${e.repuestos?' · <b>Repuestos:</b> '+esc(e.repuestos):''}</div>${fs.length?`<div class="foto-grid">${fs.map((u,fi)=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
+    return `<div style="border-top:1px solid var(--bd);padding:6px 0"><b>${maqClk(e.maquina||'(sin máquina)')}</b> <span class="m">· ${fdt(e.fecha)} · ${tecClk(e.tecnico)}</span>${acciones(e).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}<div><b>Falla:</b> ${esc(e.falla||'—')} · <b>Desc:</b> ${esc(e.descripcion||'—')}${e.repuestos?' · <b>Repuestos:</b> '+esc(e.repuestos):''}</div>${fs.length?`<div class="foto-grid">${fs.map((u,fi)=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
   }).join('')}</div>`:'';
-  const tbl=r.fl.length?`<div class="bd sc"><table><thead><tr><th>Máquina</th><th>OP</th><th>Producto</th><th class="n">Total</th><th class="n">Merma</th><th>Obs.</th></tr></thead><tbody>`+r.fl.map(f=>`<tr><td>${esc(f.maquina)}</td><td>${esc(f.op||'—')}</td><td>${esc(f.producto||'—')}</td><td class="n">${nf(f.total)}</td><td class="n">${nf(f.merma)}</td><td>${esc(f.observaciones||'')}</td></tr>`).join('')+'</tbody></table></div>':'';
+  const tbl=r.fl.length?`<div class="bd sc"><table><thead><tr><th>Máquina</th><th>OP</th><th>Producto</th><th class="n">Total</th><th class="n">Merma</th><th>Obs.</th></tr></thead><tbody>`+r.fl.map(f=>`<tr><td>${maqClk(f.maquina)}</td><td>${esc(f.op||'—')}</td><td>${esc(f.producto||'—')}</td><td class="n">${nf(f.total)}</td><td class="n">${nf(f.merma)}</td><td>${esc(f.observaciones||'')}</td></tr>`).join('')+'</tbody></table></div>':'';
   return `<div class="card"><div class="top"><b>${esc(label)} · ${fc(r.fecha)} · ${rt==='NOCHE'?'Noche':'Día'}</b><span>${nf(r.tot)} u · merma ${nf(r.mer)}</span></div><div class="m">${r.fl.length} filas · ${esc((r.created_by_email||'').split('@')[0]||'—')}</div>${obsH}${intH}${tbl}</div>`;
 }
 function vRelevo(T,I){
@@ -597,7 +637,7 @@ function vRelevo(T,I){
   if(extraI.length){
     h+=`<div class="card"><div class="top"><b>🔧 Intervenciones recientes (${fc(latestDate)})</b><span>${extraI.length} sin parte de producción cerrado</span></div><div class="bd">${extraI.map(e=>{
       const fs=fotosDe(e);
-      return `<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><b>${esc(e.maquina||'(sin máquina)')}</b> <span class="m">· turno ${e.ft.t==='NOCHE'?'noche':'día'} · ${fdt(e.fecha)} · ${esc(e.tecnico||'—')}</span><div><b>Falla:</b> ${esc(e.falla||'—')} · <b>Desc:</b> ${esc(e.descripcion||'—')}${e.repuestos?' · <b>Repuestos:</b> '+esc(e.repuestos):''}</div>${fs.length?`<div class="foto-grid">${fs.map(u=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
+      return `<div style="padding:6px 0;border-bottom:1px solid var(--bd)"><b>${maqClk(e.maquina||'(sin máquina)')}</b> <span class="m">· turno ${e.ft.t==='NOCHE'?'noche':'día'} · ${fdt(e.fecha)} · ${tecClk(e.tecnico)}</span><div><b>Falla:</b> ${esc(e.falla||'—')} · <b>Desc:</b> ${esc(e.descripcion||'—')}${e.repuestos?' · <b>Repuestos:</b> '+esc(e.repuestos):''}</div>${fs.length?`<div class="foto-grid">${fs.map(u=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
     }).join('')}</div></div>`;
   }
   const shifts=[lastDia&&{r:lastDia,l:'Último Turno Día'},lastNoc&&{r:lastNoc,l:'Último Turno Noche'}].filter(Boolean);
@@ -642,17 +682,17 @@ function vOps(T,I){
       if(mo&&mo!==lastMo){lastMo=mo;h+=`<div class="mo-sep"><span>${esc(monthLabel(mo))}</span></div>`}
     }
     h+=`<details class="card"><summary><div class="top"><b>OP ${esc(x.op)}</b><span>${nf(x.tot)} u · merma ${nf(x.mer)} (${pct(x.mer,x.tot)})</span></div>
-    <div class="m">${esc([...x.prods].join(', ')||'—')}${x.saps.size?' · SAP '+esc([...x.saps].join(', ')):''} · ${esc([...x.maqs].join(', ')||'—')}</div>
+    <div class="m">${esc([...x.prods].join(', ')||'—')}${x.saps.size?' · SAP '+esc([...x.saps].join(', ')):''} · ${maqsClkList(x.maqs)}</div>
     <div class="m">${fc(x.minF)}${x.minF!==x.maxF?' → '+fc(x.maxF):''} · ${x.rows.length} reg.</div>
     ${[...x.tipos].map(t=>`<span class="tag">${esc(t)}</span>`).join('')}${x.obs?`<span class="tag">📝 ${x.obs} obs.</span>`:''}${x.ints.length?`<span class="tag">🔧 ${x.ints.length} interv.</span>`:''}
     </summary><div class="bd">
     <div style="display:flex;justify-content:flex-end;margin-bottom:6px">${x.op!=='(sin OP)'?`<button type="button" data-xlop="${esc(x.op)}" style="padding:5px 10px;font-size:12px">⬇ Excel de esta OP</button>`:''}</div>
     <div class="sc"><table><thead><tr><th>Fecha</th><th>Turno</th><th>Máquina</th><th>Producto</th><th class="n">Total</th><th class="n">Merma</th><th>Obs.</th></tr></thead><tbody>`
-    +x.rows.map(f=>`<tr><td>${fc(f.fecha)}</td><td>${f.turno==='NOCHE'?'Noche':'Día'}</td><td>${esc(f.maquina)}</td><td>${esc(f.producto||'—')}</td><td class="n">${nf(f.total)}</td><td class="n">${nf(f.merma)}</td><td>${esc(f.observaciones||'')}</td></tr>`).join('')
+    +x.rows.map(f=>`<tr><td>${fc(f.fecha)}</td><td>${f.turno==='NOCHE'?'Noche':'Día'}</td><td>${maqClk(f.maquina)}</td><td>${esc(f.producto||'—')}</td><td class="n">${nf(f.total)}</td><td class="n">${nf(f.merma)}</td><td>${esc(f.observaciones||'')}</td></tr>`).join('')
     +`</tbody></table></div>`
     +(x.ints.length?`<h4>Intervenciones en máquinas/turnos de esta OP (${x.ints.length})</h4>`+x.ints.map(e=>{
       const fs=fotosDe(e);
-      return `<div style="border-top:1px solid var(--bd);padding:6px 0"><b>${esc(e.maquina)}</b> <span class="m">· ${fdt(e.fecha)} · ${esc(e.tecnico||'—')}</span><div><b>Falla:</b> ${esc(e.falla||'—')} · <b>Desc:</b> ${esc(e.descripcion||'—')}</div>${fs.length?`<div class="foto-grid">${fs.map(u=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
+      return `<div style="border-top:1px solid var(--bd);padding:6px 0"><b>${maqClk(e.maquina)}</b> <span class="m">· ${fdt(e.fecha)} · ${tecClk(e.tecnico)}</span><div><b>Falla:</b> ${esc(e.falla||'—')} · <b>Desc:</b> ${esc(e.descripcion||'—')}</div>${fs.length?`<div class="foto-grid">${fs.map(u=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
     }).join(''):'')
     +`</div></details>`;
   });
@@ -685,7 +725,7 @@ function vFotos(I){
       h+=`<div class="mo-sep"><span>${esc(monthLabel(mo))}</span></div><div class="${gridCls}">`;
       openGrid=true;
     }else if(!openGrid){h+=`<div class="${gridCls}">`;openGrid=true}
-    h+=`<div class="gal-card"><img class="gal-img" src="${esc(g.u)}" loading="lazy" alt="Foto intervención" data-gi="${gi}" onerror="this.closest('.gal-card').style.display='none'"><div class="gal-bd"><b>${esc(g.e.maquina||'(sin máquina)')}</b><span class="m">${fdt(g.e.fecha)} · ${esc(g.e.tecnico||'—')}</span><div>${esc(g.e.falla||g.e.descripcion||'—')}</div>${g.e.id?`<button type="button" data-jump-int="${esc(g.e.id)}" style="margin-top:6px;padding:4px 8px;font-size:11.5px;width:100%">Ver ficha completa</button>`:''}</div></div>`;
+    h+=`<div class="gal-card"><img class="gal-img" src="${esc(g.u)}" loading="lazy" alt="Foto intervención" data-gi="${gi}" onerror="this.closest('.gal-card').style.display='none'"><div class="gal-bd"><b>${maqClk(g.e.maquina||'(sin máquina)')}</b><span class="m">${fdt(g.e.fecha)} · ${tecClk(g.e.tecnico)}</span><div>${esc(g.e.falla||g.e.descripcion||'—')}</div>${g.e.id?`<button type="button" data-jump-int="${esc(g.e.id)}" style="margin-top:6px;padding:4px 8px;font-size:11.5px;width:100%">Ver ficha completa</button>`:''}</div></div>`;
   });
   if(openGrid)h+='</div>';
   return h+more(gs.length);
@@ -1396,6 +1436,104 @@ function openCmdModal(){cmdState.idx=0;$('cmdInp').value='';renderCmdResults();$
 function closeCmdModal(){$('cmdModal').classList.add('hidden')}
 function runCmdIdx(i){const it=cmdState.items[i];if(!it)return;closeCmdModal();it.act()}
 
+/* ---------- Panel lateral (Drawer por máquina o técnico) ---------- */
+function openDrawer(kind,val,push){
+  const v=String(val||'').trim();if(!v)return;
+  if(!push)drwState.stack=[{kind,val:v}];
+  else{
+    const top=drwState.stack[drwState.stack.length-1];
+    if(!top||top.kind!==kind||top.val.toLowerCase()!==v.toLowerCase())drwState.stack.push({kind,val:v});
+  }
+  drwState.tab='all';
+  renderDrawer();
+  $('drawerBg').classList.remove('hidden');
+}
+function closeDrawer(){$('drawerBg').classList.add('hidden')}
+function renderDrawer(){
+  const cur=drwState.stack[drwState.stack.length-1];if(!cur)return;
+  const tf=$('tf').value,rangeTxt=fc($('desde').value)+' a '+fc($('hasta').value)+(tf?' · '+tf:'');
+  const backBtn=drwState.stack.length>1?`<button type="button" id="drwBack">← Volver</button>`:'';
+  if(cur.kind==='maq'){
+    const mk=normMaq(cur.val),tp=tipoDeMaquina(cur.val);
+    const tRows=[];
+    turnos.forEach(r=>{
+      if(tf&&tipo(r.tipo)!==tf)return;
+      (r.filas||[]).forEach(f=>{if(normMaq(f.maquina)===mk)tRows.push({...f,fecha:r.fecha,turno:tipo(r.tipo)})});
+    });
+    const mInts=ints.filter(e=>(!tf||e.ft.t===tf)&&normMaq(e.maquina)===mk);
+    const mFotos=[];mInts.forEach(e=>fotosDe(e).forEach(u=>mFotos.push({u,e,cap:(e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—')})));
+    drwState.fotos=mFotos;
+    const tot=sum(tRows,'total'),mer=sum(tRows,'merma');
+    const ops=[...new Set(tRows.map(f=>String(f.op||'').trim()).filter(Boolean))];
+    const prods=[...new Set(tRows.map(f=>String(f.producto||'').trim()).filter(Boolean))];
+    const areas=[...new Set(tRows.map(f=>AREA[f.area]).filter(Boolean))];
+    $('drwTitle').textContent='🏭 '+cur.val+(tp!=='SIN CLASIFICAR'?' ('+tp+')':'');
+    $('drwSub').textContent=(areas.join(', ')||'Sin área')+' · '+rangeTxt;
+    $('drwActs').innerHTML=`${backBtn}<button type="button" id="drwFltBtn">🔍 Filtrar vista</button><button type="button" id="drwXlBtn">⬇ Excel de máquina</button>`;
+    const dTabs=[['all','Todo'],['tur',`Turnos (${tRows.length})`],['int',`Interv. (${mInts.length})`],['fot',`Fotos (${mFotos.length})`]];
+    $('drwTabs').innerHTML=dTabs.map(([k,l])=>`<button type="button" data-drw-t="${k}" class="${drwState.tab===k?'on':''}">${l}</button>`).join('');
+    let h=`<div class="drw-kpis">
+      <div class="drw-kpi"><b>${nf(tot)}</b><span>Producido</span></div>
+      <div class="drw-kpi"><b>${nf(mer)}</b><span>Merma (${pct(mer,tot)})</span></div>
+      <div class="drw-kpi"><b>${nf(tRows.length)}</b><span>Registros</span></div>
+      <div class="drw-kpi"><b>${nf(mInts.length)}</b><span>Interv. (${mFotos.length} 📷)</span></div>
+    </div>`;
+    if(ops.length||prods.length){
+      h+=`<div class="drw-item"><div><b>OPs:</b> ${esc(ops.join(', ')||'—')}</div><div><b>Productos:</b> ${esc(prods.join(', ')||'—')}</div></div>`;
+    }
+    if(drwState.tab==='all'||drwState.tab==='int'){
+      h+=`<div class="drw-sec"><h3>Intervenciones (${mInts.length})</h3>`+(mInts.length?mInts.slice(0,40).map(e=>{
+        const fs=fotosDe(e);
+        return `<div class="drw-item"><div class="top"><b>${fdt(e.fecha)}</b><span>${tecClk(e.tecnico)}</span></div><div class="m">Turno ${e.ft.t==='NOCHE'?'noche':'día'} del ${fc(e.ft.f)}</div>${acciones(e).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}<div style="margin-top:4px"><b>Falla:</b> ${esc(e.falla||'—')}<br><b>Desc:</b> ${esc(e.descripcion||'—')}${e.repuestos?'<br><b>Repuestos:</b> '+esc(e.repuestos):''}</div>${fs.length?`<div class="foto-grid">${fs.map(u=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
+      }).join(''):'<div class="m">Sin intervenciones en este rango.</div>')+'</div>';
+    }
+    if(drwState.tab==='all'||drwState.tab==='tur'){
+      h+=`<div class="drw-sec"><h3>Registros de producción (${tRows.length})</h3>`+(tRows.length?`<div class="sc"><table><thead><tr><th>Fecha</th><th>Turno</th><th>OP</th><th>Producto</th><th class="n">Total</th><th class="n">Merma</th></tr></thead><tbody>`+tRows.slice(0,80).map(f=>`<tr><td>${fc(f.fecha)}</td><td>${f.turno==='NOCHE'?'Noche':'Día'}</td><td>${esc(f.op||'—')}</td><td>${esc(f.producto||'—')}</td><td class="n">${nf(f.total)}</td><td class="n">${nf(f.merma)}</td></tr>`).join('')+'</tbody></table></div>':'<div class="m">Sin registros de producción en este rango.</div>')+'</div>';
+    }
+    if(drwState.tab==='fot'||(drwState.tab==='all'&&mFotos.length)){
+      h+=`<div class="drw-sec"><h3>Fotos (${mFotos.length})</h3>`+(mFotos.length?`<div class="foto-grid">${mFotos.map((g,i)=>`<img class="foto-th" src="${esc(g.u)}" loading="lazy" alt="Foto" data-drw-gi="${i}" onerror="this.style.display='none'">`).join('')}</div>`:'<div class="m">Sin fotos en este rango.</div>')+'</div>';
+    }
+    $('drwBody').innerHTML=h;
+  }else{
+    const tk=cur.val.toLowerCase();
+    const mInts=ints.filter(e=>(!tf||e.ft.t===tf)&&String(e.tecnico||'').trim().toLowerCase()===tk);
+    const mFotos=[];mInts.forEach(e=>fotosDe(e).forEach(u=>mFotos.push({u,e,cap:(e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—')})));
+    drwState.fotos=mFotos;
+    const maqMap=new Map();
+    mInts.forEach(e=>{const mq=String(e.maquina||'').trim()||'(sin máquina)';const k=normMaq(mq);maqMap.set(k,{n:mq,c:(maqMap.get(k)?.c||0)+1})});
+    const shiftKeys=new Set(mInts.map(e=>e.ft.f+'|'+e.ft.t));
+    const relShifts=turnos.filter(r=>(!tf||tipo(r.tipo)===tf)&&shiftKeys.has(r.fecha+'|'+tipo(r.tipo)));
+    const nDia=mInts.filter(e=>e.ft.t==='DIA').length,nNoc=mInts.filter(e=>e.ft.t==='NOCHE').length;
+    $('drwTitle').textContent='👷 '+cur.val;
+    $('drwSub').textContent='Técnico · '+rangeTxt;
+    $('drwActs').innerHTML=`${backBtn}<button type="button" id="drwFltBtn">🔍 Filtrar vista</button>`;
+    const dTabs=[['all','Todo'],['int',`Interv. (${mInts.length})`],['maq',`Máquinas (${maqMap.size})`],['fot',`Fotos (${mFotos.length})`]];
+    $('drwTabs').innerHTML=dTabs.map(([k,l])=>`<button type="button" data-drw-t="${k}" class="${drwState.tab===k?'on':''}">${l}</button>`).join('');
+    let h=`<div class="drw-kpis">
+      <div class="drw-kpi"><b>${nf(mInts.length)}</b><span>Intervenciones</span></div>
+      <div class="drw-kpi"><b>${nf(maqMap.size)}</b><span>Máquinas</span></div>
+      <div class="drw-kpi"><b>${nDia} / ${nNoc}</b><span>Día / Noche</span></div>
+      <div class="drw-kpi"><b>${nf(mFotos.length)}</b><span>Fotos</span></div>
+    </div>`;
+    if(drwState.tab==='all'||drwState.tab==='maq'){
+      h+=`<div class="drw-sec"><h3>Máquinas atendidas (${maqMap.size})</h3>`+(maqMap.size?`<div class="drw-item">${[...maqMap.values()].sort((a,b)=>b.c-a.c).map(m=>`<span class="tag" style="cursor:pointer" data-drw-maq="${esc(m.n)}">${esc(m.n)} (${m.c})</span>`).join('')}</div>`:'<div class="m">Sin máquinas registradas.</div>')+'</div>';
+    }
+    if(drwState.tab==='all'||drwState.tab==='int'){
+      h+=`<div class="drw-sec"><h3>Intervenciones (${mInts.length})</h3>`+(mInts.length?mInts.slice(0,50).map(e=>{
+        const fs=fotosDe(e);
+        return `<div class="drw-item"><div class="top"><b>${maqClk(e.maquina||'(sin máquina)')}</b><span>${fdt(e.fecha)}</span></div><div class="m">Turno ${e.ft.t==='NOCHE'?'noche':'día'} del ${fc(e.ft.f)}</div>${acciones(e).map(a=>`<span class="tag">${esc(a)}</span>`).join('')}<div style="margin-top:4px"><b>Falla:</b> ${esc(e.falla||'—')}<br><b>Desc:</b> ${esc(e.descripcion||'—')}${e.repuestos?'<br><b>Repuestos:</b> '+esc(e.repuestos):''}</div>${fs.length?`<div class="foto-grid">${fs.map(u=>`<img class="foto-th" src="${esc(u)}" loading="lazy" alt="Foto" data-gal-u="${esc(u)}" data-gal-c="${esc((e.maquina||'')+' · '+fdt(e.fecha)+' · '+(e.tecnico||'—'))}" onerror="this.style.display='none'">`).join('')}</div>`:''}</div>`;
+      }).join(''):'<div class="m">Sin intervenciones en este rango.</div>')+'</div>';
+    }
+    if(drwState.tab==='all'&&relShifts.length){
+      h+=`<div class="drw-sec"><h3>Turnos con actividad (${relShifts.length})</h3>`+relShifts.slice(0,20).map(r=>`<div class="drw-item"><div class="top"><b>${tipo(r.tipo)==='NOCHE'?'🌙 Noche':'☀️ Día'} · ${fc(r.fecha)}</b><span>${nf(sum(r.filas||[],'total'))} u</span></div><div class="m">${(r.filas||[]).length} filas en el parte</div></div>`).join('')+'</div>';
+    }
+    if(drwState.tab==='fot'||(drwState.tab==='all'&&mFotos.length)){
+      h+=`<div class="drw-sec"><h3>Fotos (${mFotos.length})</h3>`+(mFotos.length?`<div class="foto-grid">${mFotos.map((g,i)=>`<img class="foto-th" src="${esc(g.u)}" loading="lazy" alt="Foto" data-drw-gi="${i}" onerror="this.style.display='none'">`).join('')}</div>`:'<div class="m">Sin fotos en este rango.</div>')+'</div>';
+    }
+    $('drwBody').innerHTML=h;
+  }
+}
+
 /* ---------- Eventos ---------- */
 function syncPerBtns(){
   $('perNav').querySelectorAll('[data-p]').forEach(b=>b.classList.toggle('on',b.dataset.p===perMode));
@@ -1539,12 +1677,100 @@ $('imgDualBtn').onclick=()=>{if(imgState.list.length<2)return;imgState.dual=!img
 $('imgStage').addEventListener('wheel',e=>{if(imgState.dual)return;e.preventDefault();setImgZoom(imgState.zoom+(e.deltaY<0?0.25:-0.25))},{passive:false});
 $('imgStage').addEventListener('dblclick',()=>{if(imgState.dual)return;setImgZoom(imgState.zoom>1.1?1:2.2)});
 (()=>{let drag=false,sx=0,sy=0,ox=0,oy=0;
-  $('imgStage').addEventListener('pointerdown',e=>{if(imgState.dual||imgState.zoom<=1)return;drag=true;sx=e.clientX;sy=e.clientY;ox=imgState.tx;oy=imgState.ty;$('imgStage').classList.add('dragging');if($('imgStage').setPointerCapture)$('imgStage').setPointerCapture(e.pointerId)});
-  $('imgStage').addEventListener('pointermove',e=>{if(!drag)return;imgState.tx=ox+(e.clientX-sx);imgState.ty=oy+(e.clientY-sy);applyImgTransform()});
-  const end=()=>{drag=false;$('imgStage').classList.remove('dragging')};
+  $('imgStage').addEventListener('pointerdown',e=>{if(e.pointerType==='touch'||imgState.dual||imgState.zoom<=1)return;drag=true;sx=e.clientX;sy=e.clientY;ox=imgState.tx;oy=imgState.ty;$('imgStage').classList.add('dragging');if($('imgStage').setPointerCapture)$('imgStage').setPointerCapture(e.pointerId)});
+  $('imgStage').addEventListener('pointermove',e=>{if(!drag||e.pointerType==='touch')return;imgState.tx=ox+(e.clientX-sx);imgState.ty=oy+(e.clientY-sy);applyImgTransform()});
+  const end=e=>{if(e&&e.pointerType==='touch')return;drag=false;$('imgStage').classList.remove('dragging')};
   $('imgStage').addEventListener('pointerup',end);$('imgStage').addEventListener('pointercancel',end);
+
+  let pinchDist=0,pinchZoom=1,wasPinch=false,tsx=0,tsy=0,tox=0,toy=0,swipeDx=0,swipeDy=0,lastTap=0,moved=false;
+  const tDist=(a,b)=>Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  $('imgStage').addEventListener('touchstart',e=>{
+    if(e.touches.length===2&&!imgState.dual){
+      pinchDist=tDist(e.touches[0],e.touches[1])||1;
+      pinchZoom=imgState.zoom;
+      wasPinch=true;
+      $('imgStage').classList.add('dragging');
+      return;
+    }
+    if(e.touches.length===1){
+      const t=e.touches[0];
+      tsx=t.clientX;tsy=t.clientY;tox=imgState.tx;toy=imgState.ty;swipeDx=0;swipeDy=0;moved=false;
+      if(imgState.zoom>1)$('imgStage').classList.add('dragging');
+    }
+  },{passive:true});
+  $('imgStage').addEventListener('touchmove',e=>{
+    if(e.touches.length===2&&!imgState.dual&&pinchDist>0){
+      e.preventDefault();
+      wasPinch=true;
+      setImgZoom(pinchZoom*(tDist(e.touches[0],e.touches[1])/pinchDist));
+      return;
+    }
+    if(e.touches.length===1&&!wasPinch){
+      const t=e.touches[0];
+      swipeDx=t.clientX-tsx;swipeDy=t.clientY-tsy;
+      if(Math.abs(swipeDx)>6||Math.abs(swipeDy)>6)moved=true;
+      if(imgState.zoom>1.05&&!imgState.dual){
+        e.preventDefault();
+        imgState.tx=tox+swipeDx;imgState.ty=toy+swipeDy;
+        applyImgTransform();
+      }else if(!imgState.dual&&imgState.list.length>1&&Math.abs(swipeDx)>Math.abs(swipeDy)&&Math.abs(swipeDx)>10){
+        e.preventDefault();
+        $('imgView').style.transform=`translate(${swipeDx*0.35}px,0) scale(1)`;
+      }
+    }
+  },{passive:false});
+  const tEnd=e=>{
+    $('imgStage').classList.remove('dragging');
+    if(e.touches.length===0){
+      if(!wasPinch){
+        if(imgState.zoom<=1.05&&imgState.list.length>1&&Math.abs(swipeDx)>48&&Math.abs(swipeDx)>Math.abs(swipeDy)*1.3){
+          showImgAt(imgState.idx+(swipeDx<0?1:-1));
+        }else{
+          applyImgTransform();
+          if(!moved&&!imgState.dual){
+            const now=Date.now();
+            if(now-lastTap<280){setImgZoom(imgState.zoom>1.1?1:2.2);lastTap=0}
+            else lastTap=now;
+          }
+        }
+      }
+      wasPinch=false;pinchDist=0;swipeDx=0;swipeDy=0;
+    }
+  };
+  $('imgStage').addEventListener('touchend',tEnd,{passive:true});
+  $('imgStage').addEventListener('touchcancel',tEnd,{passive:true});
 })();
 $('imgModal').onclick=e=>{if(e.target===$('imgModal'))closeImgModal()};
+$('drwClose').onclick=closeDrawer;
+$('drawerBg').onclick=e=>{if(e.target===$('drawerBg'))closeDrawer()};
+$('drwActs').onclick=e=>{
+  const cur=drwState.stack[drwState.stack.length-1];if(!cur)return;
+  if(e.target.id==='drwBack'){drwState.stack.pop();drwState.tab='all';renderDrawer();return}
+  if(e.target.id==='drwFltBtn'){$('q').value=cur.val;lim=80;closeDrawer();render();return}
+  if(e.target.id==='drwXlBtn'&&cur.kind==='maq'){
+    const mk=normMaq(cur.val);
+    openXlModal().then(()=>{xlState.ops.clear();xlState.maqs.clear();xlState.maqs.add(mk);$('xlOpsTxt').value='';$('xlMaqsTxt').value='';$('xlDesc').value='';renderXlChips();updateXlPreview()});
+  }
+};
+$('drwTabs').onclick=e=>{const b=e.target.closest('[data-drw-t]');if(b){drwState.tab=b.dataset.drwT;renderDrawer()}};
+$('drwBody').onclick=e=>{
+  const dm=e.target.closest('[data-drw-maq]');
+  if(dm){openDrawer('maq',dm.dataset.drwMaq,true);return}
+  const dt=e.target.closest('[data-drw-tec]');
+  if(dt){openDrawer('tec',dt.dataset.drwTec,true);return}
+  const dgi=e.target.closest('[data-drw-gi]');
+  if(dgi){
+    imgState.list=drwState.fotos.map(g=>g.u);
+    imgState.cap=(drwState.fotos[+dgi.dataset.drwGi]||{}).cap||'';
+    showImgAt(+dgi.dataset.drwGi);return;
+  }
+  const img=e.target.closest('img.foto-th');
+  if(img&&img.dataset.galU){
+    const sibs=[...img.closest('.foto-grid').querySelectorAll('img.foto-th[data-gal-u]')];
+    imgState.list=sibs.map(s=>s.dataset.galU);imgState.cap=img.dataset.galC||'';
+    showImgAt(Math.max(0,sibs.indexOf(img)));
+  }
+};
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){
     if($('app').classList.contains('hidden'))return;
@@ -1561,7 +1787,16 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='+'||e.key==='=')setImgZoom(imgState.zoom+0.5);
     else if(e.key==='-')setImgZoom(imgState.zoom-0.5);
     else if(e.key==='0')resetImgZoom();
-  }else if(e.key==='Escape'&&!$('xlModal').classList.contains('hidden'))closeXlModal();
+  }else if(!$('xlModal').classList.contains('hidden')){
+    if(e.key==='Escape')closeXlModal();
+  }else if(!$('drawerBg').classList.contains('hidden')){
+    if(e.key==='Escape')closeDrawer();
+  }else if(!$('app').classList.contains('hidden')&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&e.key>='1'&&e.key<='6'){
+    const ae=document.activeElement;
+    if(ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)||ae.isContentEditable))return;
+    e.preventDefault();
+    tab=TAB_KEYS[+e.key-1];lim=80;render();
+  }
 });
 $('topBtn').onclick=()=>window.scrollTo({top:0,behavior:'smooth'});
 window.addEventListener('scroll',()=>$('topBtn').classList.toggle('hidden',window.scrollY<360),{passive:true});
@@ -1597,6 +1832,10 @@ $('view').onclick=e=>{
     }
     return;
   }
+  const dm=e.target.closest('[data-drw-maq]');
+  if(dm){e.preventDefault();openDrawer('maq',dm.dataset.drwMaq);return}
+  const dt=e.target.closest('[data-drw-tec]');
+  if(dt){e.preventDefault();openDrawer('tec',dt.dataset.drwTec);return}
   const flt=e.target.closest('[data-flt]');
   if(flt&&flt.dataset.flt){$('q').value=flt.dataset.flt;lim=80;render();return}
   const xlBtn=e.target.closest('[data-xlop]');

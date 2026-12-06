@@ -1,6 +1,6 @@
 // Service worker de "Historial de Planta".
 // Sube este número cada vez que publiques cambios en index.html para forzar la actualización.
-const CACHE = 'historial-planta-v5';
+const CACHE = 'historial-planta-v6';
 const ARCHIVOS = [
   './',
   './index.html',
