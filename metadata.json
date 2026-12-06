@@ -1,0 +1,5 @@
+{
+  "name": "Historial de Planta",
+  "description": "Historial de turnos e intervenciones de planta con métricas y exportación a Excel.",
+  "requestFramePermissions": []
+}
