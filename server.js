@@ -11,9 +11,11 @@ const HOST = '0.0.0.0';
 
 const BLOCKED_PATHS = new Set([
   '/server.js',
+  '/build.mjs',
   '/package.json',
   '/package-lock.json',
   '/metadata.json',
+  '/vercel.json',
 ]);
 
 app.use((req, res, next) => {
