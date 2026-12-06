@@ -51,6 +51,17 @@ details.card>summary{cursor:pointer;list-style:none}details.card>summary::-webki
 .st{color:var(--muted);text-align:center;padding:24px 8px}.err{color:var(--bad)}
 .hidden{display:none!important}
 #login{max-width:340px;margin:14vh auto 0;padding:0 16px}#login input{width:100%;margin:6px 0}
+.modal-bg{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+.modal{width:100%;max-width:680px;max-height:90vh;overflow-y:auto;background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px}
+.modal-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.modal-hd h2{font-size:16px;margin:0}
+.xl-sec{margin-bottom:10px}.xl-sec>label{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px;gap:8px;flex-wrap:wrap}
+.xl-sec input,.xl-sec select{width:100%}
+.xl-tools{display:flex;gap:4px;flex-wrap:wrap}.xl-tools button{padding:3px 8px;font-size:11.5px;border-radius:8px}
+.xl-grid{margin-top:6px;max-height:130px;overflow-y:auto;display:flex;flex-wrap:wrap;gap:5px;padding:7px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}
+.xl-chip{border:1px solid var(--bd);border-radius:8px;padding:4px 8px;font-size:12px;cursor:pointer;background:var(--card);color:var(--text)}
+.xl-chip.sel{background:var(--ac);color:var(--act);border-color:var(--ac);font-weight:600}
+.xl-prev{background:var(--chip);border-radius:10px;padding:8px 10px;font-size:12.5px;margin:10px 0}
+.xl-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:10px}
 </style>
 </head>
 <body>
@@ -67,11 +78,44 @@ details.card>summary{cursor:pointer;list-style:none}details.card>summary::-webki
 </div>
 <div class="bar" id="chips"><button data-r="7">7 d</button><button data-r="30" class="on">30 d</button><button data-r="90">90 d</button><button data-r="0">Todo</button>
 <input type="search" id="q" list="maqs" placeholder="Máquina, OP, producto, técnico, falla…"><datalist id="maqs"></datalist>
-<button id="csv">⬇ CSV</button><button id="xlop" title="Consolida por OP las filas que coincidan con la búsqueda">⬇ Excel por OP</button></div>
+<button id="csv">⬇ CSV</button><button id="xlop" title="Generar reporte Excel (.xlsx) consolidado por varias OPs, máquinas o descripción">⬇ Excel consolidado</button></div>
 <div class="tabs" id="tabs"><button data-t="res" class="on">Resumen</button><button data-t="tur">Turnos</button><button data-t="int">Intervenciones</button></div>
 <div id="sts" class="m" style="margin-bottom:8px"></div>
 <div id="view"></div>
-</div></div>
+</div>
+
+<div id="xlModal" class="modal-bg hidden">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="xlTitle">
+    <div class="modal-hd"><h2 id="xlTitle">📊 Reporte Excel consolidado (.xlsx)</h2><button id="xlClose" aria-label="Cerrar">✕</button></div>
+    <div class="xl-sec">
+      <label><span>OPs (puedes elegir o escribir varias) <span id="xlOpsCnt"></span></span><span class="xl-tools"><button type="button" id="xlOpsClr">Limpiar</button></span></label>
+      <input id="xlOpsTxt" placeholder="Ej: 1024, 1025, 1030 (opcional, separadas por coma)">
+      <div id="xlOpsList" class="xl-grid"></div>
+    </div>
+    <div class="xl-sec">
+      <label><span>Máquinas (puedes elegir o escribir varias) <span id="xlMaqsCnt"></span></span><span class="xl-tools"><button type="button" id="xlMaqAll">Todas</button><button type="button" id="xlMaqPT">Solo PT</button><button type="button" id="xlMaqPP">Solo PP</button><button type="button" id="xlMaqClr">Limpiar</button></span></label>
+      <input id="xlMaqsTxt" placeholder="Ej: MFTP1L, MFV21 (opcional, separadas por coma)">
+      <div id="xlMaqsList" class="xl-grid"></div>
+    </div>
+    <div class="xl-sec">
+      <label><span>Descripción / Producto / Observaciones / SAP</span></label>
+      <input id="xlDesc" placeholder="Ej: vaso 12oz, tapa, impresión (separa varias con coma)">
+    </div>
+    <div class="xl-sec">
+      <label><span>Cómo combinar filtros activos</span></label>
+      <select id="xlModo">
+        <option value="AND">Cumplir todos los filtros activos (Y) — ej. estas máquinas + esta descripción</option>
+        <option value="OR">Incluir cualquiera que coincida (O) — ej. estas OPs o estas máquinas</option>
+      </select>
+    </div>
+    <div id="xlPrev" class="xl-prev"></div>
+    <div class="xl-acts">
+      <button type="button" id="xlCancel">Cancelar</button>
+      <button type="button" id="xlGo" class="p">⬇ Descargar Excel (.xlsx)</button>
+    </div>
+  </div>
+</div>
+</div>
 
 <script>
 const URL_='https://skoksthbuyrhekfchmug.supabase.co',KEY='sb_publishable_fSLsBpAkdOTtzxaTwRUmWw_uDEGE5-3',DOM='planta.local',SK='hist_sesion';
@@ -201,15 +245,22 @@ function updateMaqList(){
 }
 
 /* ---------- Filtros y métricas ---------- */
+function splitTerms(q){return String(q||'').split(/[,;]+/).map(s=>s.trim().toLowerCase()).filter(Boolean)}
+function matchTerms(txt,q){
+  const terms=Array.isArray(q)?q:splitTerms(q);
+  if(!terms.length)return true;
+  const low=String(txt||'').toLowerCase();
+  return terms.some(t=>low.includes(t));
+}
 function calc(){
-  const q=$('q').value.trim().toLowerCase(),tf=$('tf').value;
+  const q=$('q').value.trim().toLowerCase(),tf=$('tf').value,terms=splitTerms(q);
   const T=[];
   turnos.forEach(r=>{
     if(tf&&tipo(r.tipo)!==tf)return;
-    const fl=(r.filas||[]).filter(f=>!q||[f.maquina,f.op,f.producto,f.observaciones].join(' ').toLowerCase().includes(q));
-    if(fl.length||!q)T.push({...r,fl,tot:sum(fl,'total'),mer:sum(fl,'merma')});
+    const fl=(r.filas||[]).filter(f=>!terms.length||matchTerms([f.maquina,f.op,f.producto,f.sap,f.observaciones].join(' '),terms));
+    if(fl.length||!terms.length)T.push({...r,fl,tot:sum(fl,'total'),mer:sum(fl,'merma')});
   });
-  const I=ints.filter(e=>(!tf||e.ft.t===tf)&&(!q||[e.maquina,e.tecnico,e.falla,e.descripcion,e.repuestos].join(' ').toLowerCase().includes(q)));
+  const I=ints.filter(e=>(!tf||e.ft.t===tf)&&(!terms.length||matchTerms([e.maquina,e.tecnico,e.falla,e.descripcion,e.repuestos].join(' '),terms)));
   return{T,I};
 }
 function bars(items){ // items: [label,value,text]
@@ -276,96 +327,399 @@ function csv(){
   a.download='historial_'+tab+'_'+$('desde').value+'_'+$('hasta').value+'.csv';a.click();
 }
 
-/* ---------- Excel consolidado por OP (mismo formato que Control de Entregas) ---------- */
-function xe(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
-const BDX='<Borders>'+['Top','Bottom','Left','Right'].map(q=>'<Border ss:Position="'+q+'" ss:LineStyle="Continuous" ss:Weight="1" ss:Color="#B7B7B7"/>').join('')+'</Borders>';
-function est(id,font,fill,al){return '<Style ss:ID="'+id+'">'+font+(fill?'<Interior ss:Color="'+fill+'" ss:Pattern="Solid"/>':'')+'<Alignment ss:Horizontal="'+al+'" ss:Vertical="Center" ss:WrapText="1"/>'+BDX+'</Style>'}
-const BLANCOX='<Font ss:Bold="1" ss:Color="#FFFFFF"/>';
-const ESTILOSX='<Styles><Style ss:ID="sT"><Font ss:Bold="1" ss:Size="14" ss:Color="#FFFFFF"/><Interior ss:Color="#12161F" ss:Pattern="Solid"/><Alignment ss:Horizontal="Center" ss:Vertical="Center"/></Style>'
-  +est('sH','<Font ss:Bold="1" ss:Color="#12161F"/>','#F2A93B','Center')+est('sC','','', 'Left')+est('sN','','','Right')+est('sK','','','Center')
-  +est('sM',BLANCOX,'#2563EB','Left')+est('sE','<Font ss:Bold="1"/>','#E6F4EA','Right')+est('sE2','<Font ss:Bold="1"/>','#E6F4EA','Center')
-  +est('sTg',BLANCOX,'#38A169','Right')+est('sTg2',BLANCOX,'#38A169','Center')+'</Styles>';
-function ceX(v,st,num,merge){return '<Cell ss:StyleID="'+st+'"'+(merge?' ss:MergeAcross="'+merge+'"':'')+'><Data ss:Type="'+(num?'Number':'String')+'">'+(num?(v||0):xe(v))+'</Data></Cell>'}
-function filaHX(heads){return '<Row ss:Height="22">'+heads.map(h=>ceX(h,'sH')).join('')+'</Row>'}
-function filaTX(t,n){return '<Row ss:Height="28">'+ceX(t,'sT',false,n)+'</Row>'}
-function filaMX(t,n){return '<Row ss:Height="24">'+ceX(t,'sM',false,n)+'</Row>'}
-function hojaXmlX(nombre,anchos,rows){return '<Worksheet ss:Name="'+nombre+'"><Table ss:DefaultColumnWidth="70">'+anchos.map(w=>'<Column ss:Width="'+w+'"/>').join('')+rows.join('')+'</Table><WorksheetOptions xmlns="urn:schemas-microsoft-com:office:excel"><PageSetup><Layout x:Orientation="Landscape"/></PageSetup></WorksheetOptions></Worksheet>'}
-function descargarXls(xml,nombre){
-  const blob=new Blob(['\ufeff',xml],{type:'application/vnd.ms-excel'});
-  const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nombre;document.body.appendChild(a);a.click();a.remove();
+/* ---------- Generador OOXML (.xlsx válido) ---------- */
+function xmlEsc(v){
+  return String(v==null?'':v)
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g,'')
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
+}
+function sheetNameSafe(name,used){
+  let base=String(name||'Hoja').replace(/[\[\]:*?/\\]/g,' ').replace(/\s+/g,' ').trim().replace(/^'+|'+$/g,'')||'Hoja';
+  base=base.slice(0,31);
+  let res=base,i=2;
+  while(used.has(res.toLowerCase())){const suf=' ('+(i++)+')';res=base.slice(0,31-suf.length)+suf}
+  used.add(res.toLowerCase());
+  return res;
+}
+function colRef(c){
+  let s='',n=c+1;
+  while(n>0){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26)}
+  return s;
+}
+const CRC_TBL=(()=>{const t=new Uint32Array(256);for(let i=0;i<256;i++){let c=i;for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);t[i]=c>>>0}return t})();
+function crc32(bytes){let c=0xFFFFFFFF;for(let i=0;i<bytes.length;i++)c=CRC_TBL[(c^bytes[i])&0xFF]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function buildZip(entries){
+  const enc=new TextEncoder();
+  const locals=[],cds=[];
+  let offset=0;
+  for(const e of entries){
+    const nameB=enc.encode(e.name),data=e.data,crc=crc32(data),sz=data.length;
+    const lh=new ArrayBuffer(30+nameB.length),lv=new DataView(lh);
+    lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint16(6,0x0800,true);
+    lv.setUint16(8,0,true);lv.setUint16(10,0,true);lv.setUint16(12,0x5421,true);
+    lv.setUint32(14,crc,true);lv.setUint32(18,sz,true);lv.setUint32(22,sz,true);
+    lv.setUint16(26,nameB.length,true);lv.setUint16(28,0,true);
+    new Uint8Array(lh,30).set(nameB);
+    const ch=new ArrayBuffer(46+nameB.length),cv=new DataView(ch);
+    cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);
+    cv.setUint16(8,0x0800,true);cv.setUint16(10,0,true);cv.setUint16(12,0,true);
+    cv.setUint16(14,0x5421,true);cv.setUint32(16,crc,true);cv.setUint32(20,sz,true);
+    cv.setUint32(24,sz,true);cv.setUint16(28,nameB.length,true);cv.setUint16(30,0,true);
+    cv.setUint16(32,0,true);cv.setUint16(34,0,true);cv.setUint16(36,0,true);
+    cv.setUint32(38,0,true);cv.setUint32(42,offset,true);
+    new Uint8Array(ch,46).set(nameB);
+    locals.push(new Uint8Array(lh),data);
+    cds.push(new Uint8Array(ch));
+    offset+=30+nameB.length+sz;
+  }
+  let cdSize=0;cds.forEach(c=>cdSize+=c.length);
+  const eocd=new ArrayBuffer(22),ev=new DataView(eocd);
+  ev.setUint32(0,0x06054b50,true);ev.setUint16(4,0,true);ev.setUint16(6,0,true);
+  ev.setUint16(8,entries.length,true);ev.setUint16(10,entries.length,true);
+  ev.setUint32(12,cdSize,true);ev.setUint32(16,offset,true);ev.setUint16(20,0,true);
+  return new Blob([...locals,...cds,new Uint8Array(eocd)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const XLSX_STYLES=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <numFmts count="2">
+    <numFmt numFmtId="164" formatCode="#,##0"/>
+    <numFmt numFmtId="165" formatCode="0.0%"/>
+  </numFmts>
+  <fonts count="5">
+    <font><sz val="11"/><color rgb="FF12161F"/><name val="Calibri"/></font>
+    <font><b/><sz val="13"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FF12161F"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+    <font><b/><sz val="11"/><color rgb="FF12161F"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="7">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF12161F"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFF2A93B"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF2563EB"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFE6F4EA"/></patternFill></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FF38A169"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border>
+      <left style="thin"><color rgb="FFB7B7B7"/></left>
+      <right style="thin"><color rgb="FFB7B7B7"/></right>
+      <top style="thin"><color rgb="FFB7B7B7"/></top>
+      <bottom style="thin"><color rgb="FFB7B7B7"/></bottom>
+      <diagonal/>
+    </border>
+  </borders>
+  <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+  <cellXfs count="14">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="2" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="165" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="164" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="4" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="165" fontId="4" fillId="5" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="164" fontId="3" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+    <xf numFmtId="0" fontId="3" fillId="6" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf>
+    <xf numFmtId="165" fontId="3" fillId="6" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+  </cellXfs>
+  <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+const ST={TITLE:1,HEAD:2,LEFT:3,CENTER:4,NUM:5,PCT:6,BANNER:7,SUB_N:8,SUB_L:9,SUB_P:10,TOT_N:11,TOT_L:12,TOT_P:13};
+const xc=(v,s,t)=>({v,s,t:t||'s'});
+const xnum=(v,s=ST.NUM)=>{const n=Number(v);return{v:Number.isFinite(n)?n:0,s,t:'n'}};
+const xpct=(m,t,s=ST.PCT)=>xnum((t+m)>0?m/(t+m):0,s);
+const xrTitle=(txt,cols)=>({ht:28,cells:[xc(txt,ST.TITLE),...Array(cols-1).fill(null).map(()=>xc('',ST.TITLE))],merges:[[0,cols-1]]});
+const xrBanner=(txt,cols)=>({ht:24,cells:[xc(txt,ST.BANNER),...Array(cols-1).fill(null).map(()=>xc('',ST.BANNER))],merges:[[0,cols-1]]});
+const xrHead=heads=>({ht:22,cells:heads.map(h=>xc(h,ST.HEAD))});
+const xrMergedRow=(label,lblStyle,spanCols,restCells,ht=20)=>({ht,cells:[xc(label,lblStyle),...Array(spanCols-1).fill(null).map(()=>xc('',lblStyle)),...restCells],merges:spanCols>1?[[0,spanCols-1]]:[]});
+function worksheetXml(sheet){
+  const colsXml=sheet.widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${Math.max(8,Math.round(w/6.5))}" customWidth="1"/>`).join('');
+  const merges=[];
+  const rowsXml=sheet.rows.map((row,ri)=>{
+    const rIdx=ri+1;
+    if(row.merges){row.merges.forEach(([c1,c2])=>{if(c2>c1)merges.push(`<mergeCell ref="${colRef(c1)}${rIdx}:${colRef(c2)}${rIdx}"/>`)})}
+    const cellsXml=row.cells.map((c,ci)=>{
+      const ref=colRef(ci)+rIdx;
+      if(c.t==='n')return `<c r="${ref}" s="${c.s}"><v>${Number.isFinite(c.v)?c.v:0}</v></c>`;
+      return `<c r="${ref}" s="${c.s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(c.v)}</t></is></c>`;
+    }).join('');
+    return `<row r="${rIdx}"${row.ht?` ht="${row.ht}" customHeight="1"`:''}>${cellsXml}</row>`;
+  }).join('');
+  const mXml=merges.length?`<mergeCells count="${merges.length}">${merges.join('')}</mergeCells>`:'';
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetViews><sheetView workbookViewId="0"/></sheetViews>
+  <sheetFormatPr defaultRowHeight="18"/>
+  <cols>${colsXml}</cols>
+  <sheetData>${rowsXml}</sheetData>
+  ${mXml}
+  <pageSetup orientation="landscape"/>
+</worksheet>`;
+}
+function buildXlsxBlob(sheets){
+  const enc=new TextEncoder();
+  const used=new Set();
+  const safeSheets=sheets.map(s=>({...s,safeName:sheetNameSafe(s.name,used)}));
+  const overrides=[
+    `<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>`,
+    `<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>`,
+    ...safeSheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)
+  ].join('');
+  const ctXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${overrides}</Types>`;
+  const relsXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`;
+  const wbRelsXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${safeSheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${safeSheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const wbXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${safeSheets.map((s,i)=>`<sheet name="${xmlEsc(s.safeName)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets></workbook>`;
+  const entries=[
+    {name:'[Content_Types].xml',data:enc.encode(ctXml)},
+    {name:'_rels/.rels',data:enc.encode(relsXml)},
+    {name:'xl/workbook.xml',data:enc.encode(wbXml)},
+    {name:'xl/_rels/workbook.xml.rels',data:enc.encode(wbRelsXml)},
+    {name:'xl/styles.xml',data:enc.encode(XLSX_STYLES)},
+    ...safeSheets.map((s,i)=>({name:`xl/worksheets/sheet${i+1}.xml`,data:enc.encode(worksheetXml(s))}))
+  ];
+  return buildZip(entries);
+}
+function descargarXlsx(blob,nombre){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=nombre;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(u),4000);
 }
+
+/* ---------- Reporte Excel consolidado (varias OPs, máquinas y descripción) ---------- */
+const xlState={ops:new Set(),maqs:new Set()};
 function agruparModelos(filas){
   const MOD={};const ordenMod=[];
   filas.forEach(f=>{
     const mk=f.producto||'(sin producto)';
     if(!MOD[mk]){MOD[mk]={producto:mk,sap:f.sap||'',total:0,merma:0,dias:{},ordenDias:[],ops:new Set()}}
     const M=MOD[mk];if(!M.sap&&f.sap)M.sap=f.sap;
-    M.total+=+f.total||0;M.merma+=+f.merma||0;if(f.op)M.ops.add(f.op);
+    M.total+=+f.total||0;M.merma+=+f.merma||0;if(f.op)M.ops.add(String(f.op).trim());
     const dk=f.fecha+'|'+f.tipo;
     if(!M.dias[dk]){M.dias[dk]={fecha:f.fecha,turno:f.tipo,total:0,merma:0,maquinas:new Set(),ops:new Set()};M.ordenDias.push(dk)}
-    const D=M.dias[dk];D.total+=+f.total||0;D.merma+=+f.merma||0;if(f.maquina)D.maquinas.add(f.maquina);if(f.op)D.ops.add(f.op);
+    const D=M.dias[dk];D.total+=+f.total||0;D.merma+=+f.merma||0;if(f.maquina)D.maquinas.add(f.maquina);if(f.op)D.ops.add(String(f.op).trim());
     if(!ordenMod.includes(mk))ordenMod.push(mk);
   });
   return ordenMod.map(k=>MOD[k]).sort((a,b)=>b.total-a.total);
 }
-function filasModelosXml(modelos){
+function filasModelosRows(modelos){
   const totG=sum(modelos,'total'),merG=sum(modelos,'merma'),rows=[];
   modelos.forEach(M=>{
-    rows.push(filaMX(M.producto+(M.sap?' — SAP '+M.sap:'')+' — OP: '+[...M.ops].join(', ')+'  ·  Total: '+nf(M.total)+' u  ·  Merma: '+nf(M.merma)+' u',6));
-    rows.push(filaHX(['Fecha','Turno','Máquina(s)','OP','Total producido','Merma']));
+    rows.push(xrBanner(M.producto+(M.sap?' — SAP '+M.sap:'')+' — OP: '+([...M.ops].join(', ')||'—')+'  ·  Total: '+nf(M.total)+' u  ·  Merma: '+nf(M.merma)+' u',6));
+    rows.push(xrHead(['Fecha','Turno','Máquina(s)','OP','Total producido','Merma']));
     M.ordenDias.sort((a,b)=>a.localeCompare(b)).map(k=>M.dias[k]).forEach(D=>{
-      rows.push('<Row>'+ceX(fc(D.fecha),'sK')+ceX(D.turno==='NOCHE'?'Noche':'Día','sK')+ceX([...D.maquinas].join(', '),'sC')+ceX([...D.ops].join(', '),'sK')+ceX(D.total,'sN',true)+ceX(D.merma,'sN',true)+'</Row>');
+      rows.push({cells:[xc(fc(D.fecha),ST.CENTER),xc(D.turno==='NOCHE'?'Noche':'Día',ST.CENTER),xc([...D.maquinas].join(', '),ST.LEFT),xc([...D.ops].join(', '),ST.CENTER),xnum(D.total),xnum(D.merma)]});
     });
-    rows.push('<Row>'+ceX('Subtotal '+M.producto,'sE2',false,3)+ceX(M.total,'sE',true)+ceX(M.merma,'sE',true)+'</Row>');
+    rows.push(xrMergedRow('Subtotal '+M.producto,ST.SUB_L,4,[xnum(M.total,ST.SUB_N),xnum(M.merma,ST.SUB_N)]));
   });
-  rows.push('<Row>'+ceX('TOTAL GENERAL','sTg2',false,3)+ceX(totG,'sTg',true)+ceX(merG,'sTg',true)+'</Row>');
-  return{rows,totG,merG};
+  rows.push(xrMergedRow('TOTAL GENERAL',ST.TOT_L,4,[xnum(totG,ST.TOT_N),xnum(merG,ST.TOT_N)]));
+  return rows;
 }
-async function exportOP(){
-  const q=$('q').value.trim();
-  if(!q){$('sts').innerHTML='<span class="err">Escribe una OP (o parte de ella) en el buscador antes de exportar.</span>';return}
-  await cargarCatalogoMaquinas();
-  const tf=$('tf').value,ql=q.toLowerCase();
-  const filas=[]; // filas de todos los turnos del rango cuya OP coincide con la búsqueda
+function getCatalogoRango(){
+  const tf=$('tf').value,opsMap=new Map(),maqsMap=new Map();
   turnos.forEach(r=>{
     if(tf&&tipo(r.tipo)!==tf)return;
-    (r.filas||[]).forEach(f=>{ if(String(f.op||'').toLowerCase().includes(ql)) filas.push({...f,fecha:r.fecha,tipo:tipo(r.tipo),claseMaq:tipoDeMaquina(f.maquina)}); });
+    (r.filas||[]).forEach(f=>{
+      const op=String(f.op||'').trim();
+      if(op)opsMap.set(op,(opsMap.get(op)||0)+(+f.total||0));
+      const mq=String(f.maquina||'').trim();
+      if(mq){const k=normMaq(mq);if(!maqsMap.has(k))maqsMap.set(k,{k,n:mq,tp:tipoDeMaquina(mq)})}
+    });
   });
-  if(!filas.length){$('sts').innerHTML='<span class="err">Ninguna fila del rango tiene una OP que coincida con "'+esc(q)+'".</span>';return}
-
-  // Separar PT / PP (y lo que no esté en el catálogo de máquinas) según la 3.ª columna del catálogo
+  const ops=[...opsMap.entries()].sort((a,b)=>a[0].localeCompare(b[0],'es',{numeric:true}));
+  const maqs=[...maqsMap.values()].sort((a,b)=>a.n.localeCompare(b.n,'es',{numeric:true}));
+  return{ops,maqs};
+}
+function filtrarFilasExcel(){
+  const tf=$('tf').value;
+  const opsTerms=splitTerms($('xlOpsTxt').value);
+  const maqTerms=splitTerms($('xlMaqsTxt').value);
+  const descTerms=splitTerms($('xlDesc').value);
+  const hasOp=xlState.ops.size>0||opsTerms.length>0;
+  const hasMaq=xlState.maqs.size>0||maqTerms.length>0;
+  const hasDesc=descTerms.length>0;
+  const modo=$('xlModo').value;
+  const filas=[];
+  turnos.forEach(r=>{
+    if(tf&&tipo(r.tipo)!==tf)return;
+    (r.filas||[]).forEach(f=>{
+      const opVal=String(f.op||'').trim(),opLow=opVal.toLowerCase();
+      const maqVal=String(f.maquina||'').trim(),maqNorm=normMaq(maqVal),maqLow=maqVal.toLowerCase();
+      const mOp=!hasOp?null:(xlState.ops.has(opVal)||opsTerms.some(t=>opLow.includes(t)));
+      const mMaq=!hasMaq?null:(xlState.maqs.has(maqNorm)||maqTerms.some(t=>maqLow.includes(t)));
+      const mDesc=!hasDesc?null:matchTerms([f.producto,f.observaciones,f.sap,AREA[f.area]].join(' '),descTerms);
+      const checks=[mOp,mMaq,mDesc].filter(x=>x!==null);
+      const okRow=!checks.length?true:(modo==='OR'?checks.some(Boolean):checks.every(Boolean));
+      if(okRow)filas.push({...f,fecha:r.fecha,tipo:tipo(r.tipo),claseMaq:tipoDeMaquina(f.maquina)});
+    });
+  });
+  const parts=[];
+  const allOps=[...xlState.ops,...opsTerms];
+  const allMaqs=[...xlState.maqs,...maqTerms];
+  if(allOps.length)parts.push('OPs: '+allOps.join(', '));
+  if(allMaqs.length)parts.push('Máquinas: '+allMaqs.join(', '));
+  if(descTerms.length)parts.push('Desc: '+descTerms.join(', '));
+  return{filas,hasFilter:hasOp||hasMaq||hasDesc,descFiltro:parts.length?parts.join(' · '):'Todo el rango'};
+}
+function renderXlChips(){
+  const{ops,maqs}=getCatalogoRango();
+  $('xlOpsCnt').textContent=xlState.ops.size?`(${xlState.ops.size} sel.)`:'';
+  $('xlMaqsCnt').textContent=xlState.maqs.size?`(${xlState.maqs.size} sel.)`:'';
+  $('xlOpsList').innerHTML=ops.length?ops.map(([op])=>`<button type="button" class="xl-chip${xlState.ops.has(op)?' sel':''}" data-op="${esc(op)}">${esc(op)}</button>`).join(''):'<span class="m">Sin OPs en el rango actual</span>';
+  $('xlMaqsList').innerHTML=maqs.length?maqs.map(m=>`<button type="button" class="xl-chip${xlState.maqs.has(m.k)?' sel':''}" data-mq="${esc(m.k)}">${esc(m.n)}${m.tp!=='SIN CLASIFICAR'?' ('+m.tp+')':''}</button>`).join(''):'<span class="m">Sin máquinas en el rango actual</span>';
+}
+function updateXlPreview(){
+  const{filas,hasFilter}=filtrarFilasExcel();
+  const tot=sum(filas,'total'),mer=sum(filas,'merma');
+  const nOps=new Set(filas.map(f=>String(f.op||'').trim()).filter(Boolean)).size;
+  const nMaqs=new Set(filas.map(f=>normMaq(f.maquina)).filter(Boolean)).size;
+  $('xlGo').disabled=!filas.length;
+  $('xlPrev').innerHTML=filas.length
+    ?`<b>Vista previa${hasFilter?'':' (todo el rango)'}:</b> ${nf(filas.length)} filas · ${nf(nOps)} OPs · ${nf(nMaqs)} máquinas · <b>${nf(tot)} u</b> · merma ${nf(mer)} u (${pct(mer,tot)})`
+    :`<span class="err">Ninguna fila coincide con los filtros actuales.</span>`;
+}
+async function openXlModal(){
+  await cargarCatalogoMaquinas();
+  xlState.ops.clear();xlState.maqs.clear();
+  $('xlOpsTxt').value='';$('xlMaqsTxt').value='';$('xlDesc').value='';$('xlModo').value='AND';
+  const qRaw=$('q').value.trim();
+  if(qRaw){
+    const{ops,maqs}=getCatalogoRango();
+    const maqByLow=new Map(maqs.map(m=>[m.n.toLowerCase(),m.k]));
+    const opSet=new Set(ops.map(([op])=>op.toLowerCase()));
+    const terms=splitTerms(qRaw);
+    const mHits=[],oHits=[],dHits=[];
+    terms.forEach(t=>{
+      if(maqByLow.has(t))mHits.push(maqByLow.get(t));
+      else if(opSet.has(t))oHits.push(ops.find(([op])=>op.toLowerCase()===t)[0]);
+      else dHits.push(t);
+    });
+    if(mHits.length&&!oHits.length&&!dHits.length)mHits.forEach(k=>xlState.maqs.add(k));
+    else if(oHits.length&&!mHits.length&&!dHits.length)oHits.forEach(op=>xlState.ops.add(op));
+    else if(dHits.length&&!mHits.length&&!oHits.length){
+      const allNums=/^[\d\s,;.-]+$/.test(qRaw);
+      if(allNums)$('xlOpsTxt').value=qRaw;
+      else $('xlDesc').value=qRaw;
+    }else{
+      mHits.forEach(k=>xlState.maqs.add(k));
+      oHits.forEach(op=>xlState.ops.add(op));
+      if(dHits.length)$('xlDesc').value=dHits.join(', ');
+    }
+  }
+  renderXlChips();updateXlPreview();
+  $('xlModal').classList.remove('hidden');
+}
+function closeXlModal(){$('xlModal').classList.add('hidden')}
+function consolidarPorOp(filas){
+  const map={};
+  filas.forEach(f=>{
+    const op=String(f.op||'').trim()||'(SIN OP)';
+    if(!map[op])map[op]={op,prods:new Set(),saps:new Set(),maqs:new Set(),tipos:new Set(),reg:0,total:0,merma:0};
+    const x=map[op];
+    if(f.producto)x.prods.add(f.producto);
+    if(f.sap)x.saps.add(f.sap);
+    if(f.maquina)x.maqs.add(f.maquina);
+    x.tipos.add(f.claseMaq);
+    x.reg++;x.total+=+f.total||0;x.merma+=+f.merma||0;
+  });
+  return Object.values(map).sort((a,b)=>b.total-a.total);
+}
+function consolidarPorMaquina(filas){
+  const map={};
+  filas.forEach(f=>{
+    const k=normMaq(f.maquina)||'(SIN MÁQUINA)';
+    if(!map[k])map[k]={n:String(f.maquina||'').trim()||'(sin máquina)',tipo:f.claseMaq,areas:new Set(),ops:new Set(),prods:new Set(),reg:0,total:0,merma:0};
+    const x=map[k];
+    x.areas.add(AREA[f.area]||'Sin área');
+    if(f.op)x.ops.add(String(f.op).trim());
+    if(f.producto)x.prods.add(f.producto);
+    x.reg++;x.total+=+f.total||0;x.merma+=+f.merma||0;
+  });
+  return Object.values(map).sort((a,b)=>b.total-a.total);
+}
+async function exportOP(){
+  await cargarCatalogoMaquinas();
+  const{filas,descFiltro}=filtrarFilasExcel();
+  if(!filas.length){updateXlPreview();return}
+  const tf=$('tf').value;
   const clases=['PT','PP'].filter(c=>filas.some(f=>f.claseMaq===c));
   if(filas.some(f=>f.claseMaq==='SIN CLASIFICAR'))clases.push('SIN CLASIFICAR');
-  const titulo='filtro: "'+q+'"'+(tf?' · Turno '+tf:'')+' · '+fc($('desde').value)+' a '+fc($('hasta').value);
-
-  // Hoja Resumen: PT vs PP
+  const titulo=descFiltro+(tf?' · Turno '+tf:'')+' · '+fc($('desde').value)+' a '+fc($('hasta').value);
   const sinClas=[...new Set(filas.filter(f=>f.claseMaq==='SIN CLASIFICAR').map(f=>f.maquina||'(sin máquina)'))];
-  const rr=[filaTX('RESUMEN POR TIPO DE PRODUCCIÓN — '+titulo,3),filaHX(['Tipo','Total producido','Merma'])];
-  let totGeneral=0,merGeneral=0;
-  clases.forEach(c=>{const fc_=filas.filter(f=>f.claseMaq===c),t=sum(fc_,'total'),m=sum(fc_,'merma');totGeneral+=t;merGeneral+=m;
-    rr.push('<Row>'+ceX(c==='SIN CLASIFICAR'?'Sin clasificar (no está en el catálogo de máquinas)':c,'sK')+ceX(t,'sN',true)+ceX(m,'sN',true)+'</Row>');});
-  rr.push('<Row>'+ceX('TOTAL GENERAL','sTg2')+ceX(totGeneral,'sTg',true)+ceX(merGeneral,'sTg',true)+'</Row>');
 
-  const hojas=[hojaXmlX('Resumen',[220,140,110],rr)];
+  // Hoja 1: Resumen general (PT/PP, Turno, Área)
+  const rr=[xrTitle('RESUMEN DE PRODUCCIÓN — '+titulo,5),xrHead(['Tipo','Registros','Total producido','Merma','% Merma'])];
+  let totG=0,merG=0;
+  clases.forEach(c=>{
+    const fc_=filas.filter(f=>f.claseMaq===c),t=sum(fc_,'total'),m=sum(fc_,'merma');totG+=t;merG+=m;
+    rr.push({cells:[xc(c==='SIN CLASIFICAR'?'Sin clasificar (no está en catálogo)':c,ST.CENTER),xnum(fc_.length),xnum(t),xnum(m),xpct(m,t)]});
+  });
+  rr.push({cells:[xc('TOTAL GENERAL',ST.TOT_L),xnum(filas.length,ST.TOT_N),xnum(totG,ST.TOT_N),xnum(merG,ST.TOT_N),xpct(merG,totG,ST.TOT_P)]});
+  rr.push({cells:[]});
+  rr.push(xrHead(['Turno','Registros','Total producido','Merma','% Merma']));
+  ['DIA','NOCHE'].forEach(tn=>{
+    const ft_=filas.filter(f=>f.tipo===tn);if(!ft_.length)return;
+    const t=sum(ft_,'total'),m=sum(ft_,'merma');
+    rr.push({cells:[xc(tn==='NOCHE'?'Noche':'Día',ST.CENTER),xnum(ft_.length),xnum(t),xnum(m),xpct(m,t)]});
+  });
+  rr.push({cells:[xc('TOTAL GENERAL',ST.TOT_L),xnum(filas.length,ST.TOT_N),xnum(totG,ST.TOT_N),xnum(merG,ST.TOT_N),xpct(merG,totG,ST.TOT_P)]});
+  rr.push({cells:[]});
+  rr.push(xrHead(['Área','Registros','Total producido','Merma','% Merma']));
+  const areas={};filas.forEach(f=>{const k=AREA[f.area]||'Sin área';(areas[k]=areas[k]||[]).push(f)});
+  Object.entries(areas).sort((a,b)=>sum(b[1],'total')-sum(a[1],'total')).forEach(([ar,af])=>{
+    const t=sum(af,'total'),m=sum(af,'merma');
+    rr.push({cells:[xc(ar,ST.LEFT),xnum(af.length),xnum(t),xnum(m),xpct(m,t)]});
+  });
+  rr.push({cells:[xc('TOTAL GENERAL',ST.TOT_L),xnum(filas.length,ST.TOT_N),xnum(totG,ST.TOT_N),xnum(merG,ST.TOT_N),xpct(merG,totG,ST.TOT_P)]});
+
+  // Hoja 2: Consolidado por OP
+  const porOp=consolidarPorOp(filas);
+  const rOp=[xrTitle('CONSOLIDADO POR OP — '+titulo,9),xrHead(['OP','Producto(s)','SAP','Máquina(s)','Tipo','Registros','Total producido','Merma','% Merma'])];
+  porOp.forEach(o=>{
+    rOp.push({cells:[xc(o.op,ST.CENTER),xc([...o.prods].join(', ')||'—',ST.LEFT),xc([...o.saps].join(', '),ST.CENTER),xc([...o.maqs].join(', ')||'—',ST.LEFT),xc([...o.tipos].join('/'),ST.CENTER),xnum(o.reg),xnum(o.total),xnum(o.merma),xpct(o.merma,o.total)]});
+  });
+  rOp.push(xrMergedRow('TOTAL GENERAL ('+porOp.length+' OPs)',ST.TOT_L,5,[xnum(filas.length,ST.TOT_N),xnum(totG,ST.TOT_N),xnum(merG,ST.TOT_N),xpct(merG,totG,ST.TOT_P)]));
+
+  // Hoja 3: Consolidado por Máquina
+  const porMaq=consolidarPorMaquina(filas);
+  const rMq=[xrTitle('CONSOLIDADO POR MÁQUINA — '+titulo,9),xrHead(['Máquina','Tipo','Área','OPs','Productos','Registros','Total producido','Merma','% Merma'])];
+  porMaq.forEach(m=>{
+    rMq.push({cells:[xc(m.n,ST.LEFT),xc(m.tipo,ST.CENTER),xc([...m.areas].join(', '),ST.LEFT),xc([...m.ops].join(', ')||'—',ST.LEFT),xc([...m.prods].join(', ')||'—',ST.LEFT),xnum(m.reg),xnum(m.total),xnum(m.merma),xpct(m.merma,m.total)]});
+  });
+  rMq.push(xrMergedRow('TOTAL GENERAL ('+porMaq.length+' máquinas)',ST.TOT_L,5,[xnum(filas.length,ST.TOT_N),xnum(totG,ST.TOT_N),xnum(merG,ST.TOT_N),xpct(merG,totG,ST.TOT_P)]));
+
+  const hojas=[
+    {name:'Resumen',widths:[220,85,130,110,90],rows:rr},
+    {name:'Consolidado OP',widths:[100,250,90,180,85,80,120,100,85],rows:rOp},
+    {name:'Consolidado Maquinas',widths:[170,85,130,180,250,80,120,100,85],rows:rMq}
+  ];
+
+  // Hojas PT / PP / Sin clasificar (por producto)
   clases.forEach(c=>{
     const fc_=filas.filter(f=>f.claseMaq===c);
     const modelos=agruparModelos(fc_);
-    const{rows}=filasModelosXml(modelos);
+    const rows=filasModelosRows(modelos);
     const nombre=c==='SIN CLASIFICAR'?'Sin clasificar':c;
-    hojas.push(hojaXmlX(nombre,[85,70,220,120,110,90],[filaTX((c==='SIN CLASIFICAR'?'SIN CLASIFICAR':'PRODUCCIÓN '+c)+' — '+titulo,6),...rows]));
+    hojas.push({name:nombre,widths:[85,70,220,120,110,90],rows:[xrTitle((c==='SIN CLASIFICAR'?'SIN CLASIFICAR':'PRODUCCIÓN '+c)+' — '+titulo,6),...rows]});
   });
 
-  // Última hoja: detalle fila por fila (todas las clases)
-  const r2=[filaTX('DETALLE DE PRODUCCIÓN — '+titulo,10),filaHX(['Fecha','Turno','Tipo','Máquina','OP','Producto','SAP','Total','Merma','Observaciones'])];
-  filas.sort((a,b)=>a.fecha.localeCompare(b.fecha)).forEach(f=>{
-    r2.push('<Row>'+ceX(fc(f.fecha),'sK')+ceX(f.tipo==='NOCHE'?'Noche':'Día','sK')+ceX(f.claseMaq,'sK')+ceX(f.maquina||'','sC')+ceX(f.op||'','sK')+ceX(f.producto||'','sC')+ceX(f.sap||'','sK')+ceX(+f.total||0,'sN',true)+ceX(+f.merma||0,'sN',true)+ceX(f.observaciones||'','sC')+'</Row>');
+  // Última hoja: Detalle fila por fila
+  const rDet=[xrTitle('DETALLE DE PRODUCCIÓN — '+titulo,11),xrHead(['Fecha','Turno','Tipo','Área','Máquina','OP','Producto','SAP','Total','Merma','Observaciones'])];
+  filas.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.tipo.localeCompare(b.tipo)||String(a.maquina||'').localeCompare(String(b.maquina||''))).forEach(f=>{
+    rDet.push({cells:[xc(fc(f.fecha),ST.CENTER),xc(f.tipo==='NOCHE'?'Noche':'Día',ST.CENTER),xc(f.claseMaq,ST.CENTER),xc(AREA[f.area]||'Sin área',ST.LEFT),xc(f.maquina||'',ST.LEFT),xc(f.op||'',ST.CENTER),xc(f.producto||'',ST.LEFT),xc(f.sap||'',ST.CENTER),xnum(f.total),xnum(f.merma),xc(f.observaciones||'',ST.LEFT)]});
   });
-  hojas.push(hojaXmlX('Detalle',[85,70,95,160,110,260,90,80,80,260],r2));
+  rDet.push(xrMergedRow('TOTAL GENERAL',ST.TOT_L,8,[xnum(totG,ST.TOT_N),xnum(merG,ST.TOT_N),xc('',ST.TOT_L)]));
+  hojas.push({name:'Detalle',widths:[85,70,95,125,155,105,250,90,85,85,250],rows:rDet});
 
-  const xml='<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">'
-    +ESTILOSX+hojas.join('')+'</Workbook>';
-  descargarXls(xml,'consolidado_OP_'+q.replace(/[^a-z0-9]+/gi,'_')+'_'+$('desde').value+'_'+$('hasta').value+'.xls');
+  const blob=buildXlsxBlob(hojas);
+  const slug=descFiltro==='Todo el rango'?'todo':descFiltro.replace(/[^a-z0-9]+/gi,'_').replace(/^_+|_+$/g,'').slice(0,36)||'reporte';
+  descargarXlsx(blob,'consolidado_'+slug+'_'+$('desde').value+'_'+$('hasta').value+'.xlsx');
+  closeXlModal();
   $('sts').innerHTML=catEstado+(sinClas.length?' · <span class="err">Sin clasificar: '+esc(sinClas.join(', '))+' (revisa que el nombre coincida tal cual con el catálogo).</span>':'');
 }
 
@@ -386,7 +740,18 @@ $('tf').onchange=()=>{lim=80;render()};
 $('q').oninput=()=>{lim=80;render()};
 $('tabs').onclick=e=>{const b=e.target.closest('button');if(b){tab=b.dataset.t;lim=80;render()}};
 $('csv').onclick=csv;
-$('xlop').onclick=exportOP;
+$('xlop').onclick=openXlModal;
+$('xlClose').onclick=$('xlCancel').onclick=closeXlModal;
+$('xlModal').onclick=e=>{if(e.target===$('xlModal'))closeXlModal()};
+$('xlOpsList').onclick=e=>{const b=e.target.closest('[data-op]');if(!b)return;const v=b.dataset.op;xlState.ops.has(v)?xlState.ops.delete(v):xlState.ops.add(v);renderXlChips();updateXlPreview()};
+$('xlMaqsList').onclick=e=>{const b=e.target.closest('[data-mq]');if(!b)return;const v=b.dataset.mq;xlState.maqs.has(v)?xlState.maqs.delete(v):xlState.maqs.add(v);renderXlChips();updateXlPreview()};
+$('xlOpsClr').onclick=()=>{xlState.ops.clear();$('xlOpsTxt').value='';renderXlChips();updateXlPreview()};
+$('xlMaqClr').onclick=()=>{xlState.maqs.clear();$('xlMaqsTxt').value='';renderXlChips();updateXlPreview()};
+$('xlMaqAll').onclick=()=>{getCatalogoRango().maqs.forEach(m=>xlState.maqs.add(m.k));renderXlChips();updateXlPreview()};
+$('xlMaqPT').onclick=()=>{xlState.maqs.clear();getCatalogoRango().maqs.filter(m=>m.tp==='PT').forEach(m=>xlState.maqs.add(m.k));renderXlChips();updateXlPreview()};
+$('xlMaqPP').onclick=()=>{xlState.maqs.clear();getCatalogoRango().maqs.filter(m=>m.tp==='PP').forEach(m=>xlState.maqs.add(m.k));renderXlChips();updateXlPreview()};
+$('xlOpsTxt').oninput=$('xlMaqsTxt').oninput=$('xlDesc').oninput=$('xlModo').onchange=updateXlPreview;
+$('xlGo').onclick=exportOP;
 $('view').onclick=e=>{
   if(e.target.id==='more'){lim+=80;render()}
   const th=e.target.closest('th[data-k]');
